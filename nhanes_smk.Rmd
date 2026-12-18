@@ -1,0 +1,217 @@
+---
+title: "NHANES Smoking"
+author: "Ella Remund Wiger"
+date: "2026-12-18"
+output: html_document
+---
+
+```{r setup, include=FALSE, echo=FALSE}
+install.packages("nhanesA")
+install.packages("table1")
+library(nhanesA)
+library(dplyr)
+library(magrittr)
+library(tidyr)
+library(table1)
+
+nhanesTables("DEMO", 2017)
+nhanesTables("DIET", 2017)
+nhanesTables("EXAM", 2017)
+nhanesTables("LAB", 2017)
+nhanesTables("Q", 2017)
+
+demoj <- nhanes('DEMO_J', translate=FALSE)
+#####SEQN (participant ID),RIAGENDR (gender),RIDAGEYR (age),RIDRETH3 (race),DMDEDUC2 (education),INDHHIN2 (household income)
+
+bpxj <- nhanes('BPX_J', translated = FALSE)
+#####SEQN (participant ID), BPXSY1 (systolic), BPXDI1 (diastolic)
+
+bmxj <- nhanes('BMX_J', translated = FALSE)
+#####SEQN (participant ID), BMXBMI (BMI)
+
+ohxrefj <- nhanes('OHXREF_J', translated = FALSE)
+#####SEQN (participant ID), OHAREC (overall recommendation of care)
+
+ohqj <- nhanes('OHQ_J', translated = FALSE)
+#####SEQN (participant ID), OHQ620 (how often aching mouth last year), OHQ640 (difficulty with job last year), OHQ680 (embarrassed last year bc mouth), 
+
+smqj <- nhanes('SMQ_J', translated = FALSE)
+#####SEQN (participant ID), SMQ020, (smoked 100 cigarettes in lifetime) SMQ040 (current smoker), SMD650 (avg # smoked per day last 30 days)
+
+dpqj <- nhanes('DPQ_J', translated = FALSE)
+
+alqj <- nhanes('ALQ_J', translated = FALSE)
+
+nhanes_db <- merge(demoj,bpxj, by="SEQN", all=TRUE)
+nhanes_dbb <- merge(nhanes_db,bmxj, by="SEQN", all=TRUE)
+nhanes_dbbo <- merge(nhanes_dbb,ohxrefj, by="SEQN", all=TRUE)
+nhanes_dbboo <- merge(nhanes_dbbo,ohqj, by="SEQN", all=TRUE)
+nhanesdbbood <- merge(nhanes_dbboo,dpqj, by="SEQN", all=TRUE)
+nhanesdbbooda <- merge(nhanesdbbood,alqj, by="SEQN", all=TRUE)
+nhanes_smk_all <- merge(nhanesdbbooda,smqj, by="SEQN", all=TRUE)
+
+nhanes_smk <- subset(nhanes_smk_all, select = c(SEQN,RIAGENDR,RIDAGEYR,RIDRETH3,DMDEDUC2,INDHHIN2,BPXSY1,BPXDI1,BMXBMI,OHAREC,OHQ620,OHQ640,OHQ680,SMQ020,SMQ040,SMD650,DPQ010,DPQ020,DPQ030,DPQ040,DPQ050,DPQ060,DPQ070,DPQ080,DPQ090,ALQ121,ALQ130))
+
+```
+
+```{r variable prep, include=FALSE, echo=FALSE}
+nhanes_smk1 <- nhanes_smk %>%
+  mutate(
+    RIDAGEYR=as.numeric(RIDAGEYR),
+    age=case_when(RIDAGEYR>19 ~ RIDAGEYR,
+                       TRUE ~ NA_real_),
+    edu=case_when(DMDEDUC2==1 ~ "Less than 9th grade",
+                  DMDEDUC2==2 ~ "Less than high school graduate",
+                  DMDEDUC2==3 ~ "Hi school graduate/GED or equivalent",
+                  DMDEDUC2==4 ~ "Some college or AA degree",
+                  DMDEDUC2==5 ~ "College graduate or above",
+                  TRUE ~ NA_character_),
+    hous_inc=case_when(INDHHIN2==1 ~ "$ 0 to $ 4,999",
+                       INDHHIN2==2 ~ "$ 5,000 to $ 9,999",
+                       INDHHIN2==3 ~ "$10,000 to $14,999",
+                       INDHHIN2==4 ~ "$15,000 to $19,999",
+                       INDHHIN2==5 ~ "$20,000 to $24,999",
+                       INDHHIN2==6 ~ "$25,000 to $34,999",
+                       INDHHIN2==7 ~ "$35,000 to $44,999",
+                       INDHHIN2==8 ~ "$45,000 to $54,999",
+                       INDHHIN2==9 ~ "$55,000 to $64,999",
+                       INDHHIN2==10 ~ "$65,000 to $74,999",
+                       INDHHIN2==12 ~ "$20,000 and Over",
+                       INDHHIN2==13 ~ "Under $20,000",
+                       INDHHIN2==14 ~ "$75,000 to $99,999",
+                       INDHHIN2==15 ~ "100,000 and Over",
+                       TRUE ~ NA_character_),
+    bps=as.character(BPXSY1),
+    bpd=as.character(BPXDI1),
+    oralhealthprob=case_when(OHAREC==1 | OHAREC==2 | OHQ620==1 | OHQ620==2 | OHQ640==1 | OHQ640==2 | OHQ680==1 | OHQ680==2 ~ "Yes",
+                             (is.na(OHAREC)) & (OHQ620==7 | OHQ620==9 | is.na(OHQ620)) & (OHQ640==7 | OHQ640==9 | is.na(OHQ640)) & (OHQ680==7 | OHQ680==9 | is.na(OHQ680)) ~ NA_character_,
+                             TRUE ~ "No"),
+    currsmoke=case_when(SMQ020==2 | SMQ040==3 ~ "No",
+                        SMQ040==1 | SMQ040==2 ~ "Yes",
+                        TRUE ~ NA_character_),
+    quantsmoke=case_when(currsmoke==0 ~ 0,
+                         SMD650==777 | SMD650==999 | is.na(SMD650) ~ NA_real_,
+                         TRUE ~ SMD650),
+    dailyalc=case_when(ALQ121==0 ~ 0,
+                       ALQ130==777 | ALQ130==999 | is.na(ALQ130) ~ NA_real_,
+                       TRUE ~ ALQ130),
+    dep1=case_when(DPQ010==7 | DPQ010==9 | is.na(DPQ010) ~ NA_real_,
+                   TRUE ~ DPQ010),
+    dep2=case_when(DPQ020==7 | DPQ020==9 | is.na(DPQ020) ~ NA_real_,
+                   TRUE ~ DPQ020),
+    dep3=case_when(DPQ030==7 | DPQ030==9 | is.na(DPQ030) ~ NA_real_,
+                   TRUE ~ DPQ030),
+    dep4=case_when(DPQ040==7 | DPQ040==9 | is.na(DPQ040) ~ NA_real_,
+                   TRUE ~ DPQ040),
+    dep5=case_when(DPQ050==7 | DPQ050==9 | is.na(DPQ050) ~ NA_real_,
+                   TRUE ~ DPQ050),
+    dep6=case_when(DPQ060==7 | DPQ060==9 | is.na(DPQ060) ~ NA_real_,
+                   TRUE ~ DPQ060),
+    dep7=case_when(DPQ070==7 | DPQ070==9 | is.na(DPQ070) ~ NA_real_,
+                   TRUE ~ DPQ070),
+    dep8=case_when(DPQ080==7 | DPQ080==9 | is.na(DPQ080) ~ NA_real_,
+                   TRUE ~ DPQ080),
+    dep9=case_when(DPQ090==7 | DPQ010==9 | is.na(DPQ090) ~ NA_real_,
+                   TRUE ~ DPQ090),
+    depsum=rowSums((across(c(dep1, dep2,dep3,dep4,dep5,dep6,dep7,dep8,dep9), na.rm = TRUE))),
+    depcat=case_when(depsum<5 ~ "No clinical depression", #no depression
+                     depsum>4 & depsum<10 ~ "Mild depression", #mild depression
+                     depsum>9 & depsum<15 ~ "Moderate depression", #moderate depression
+                     depsum>14 & depsum<20 ~ "Moderately severe depression", #moderately severe depression
+                     depsum>19 ~ "Severe depression", #severe depression
+                     TRUE ~ NA_character_),
+    sex=case_when(RIAGENDR==1 ~ "Male",
+                  RIAGENDR==2 ~ "Female",
+                  TRUE ~ NA_character_),
+    race=case_when(RIDRETH3==1 ~ "Mexican American",
+                   RIDRETH3==2 ~ "Other Hispanic",
+                   RIDRETH3==3 ~ "Non-Hispanic White",
+                   RIDRETH3==4 ~ "Non-Hispanic Black",
+                   RIDRETH3==6 ~ "Non-Hispanic Asian",
+                   RIDRETH3==7 ~ "Other Race - Including Multi-Racial",
+                   TRUE ~ NA_character_)
+    ) 
+
+nhanes_smk2 <- unite(nhanes_smk1, col="bp",bps,bpd,sep="/",remove=FALSE, na.rm = TRUE)
+
+table(nhanes_smk1$BMXBMI, useNA = "always")
+
+str(nhanes_smk)
+```
+
+```{r table1 create, include=FALSE, echo=FALSE}
+
+#sex, race, age, edu, hous_inc, bp, depcat, oralhealthprob, currsmoke, quantsmoke, dailyalc 
+
+label(nhanes_smk2$age) <- "Age"
+label(nhanes_smk2$sex) <- "Sex"
+label(nhanes_smk2$race) <- "Race and Ethnicity"
+label(nhanes_smk2$edu) <- "Level of education"
+label(nhanes_smk2$hous_inc) <- "Annual household income"
+label(nhanes_smk2$bp) <- "Blood pressure"
+label(nhanes_smk2$depcat) <- "Depression"
+label(nhanes_smk2$oralhealthprob) <- "Problem with oral health"
+label(nhanes_smk2$currsmoke) <- "Current smoker"
+label(nhanes_smk2$quantsmoke) <- "Quantity smoked per day"
+label(nhanes_smk2$dailyalc) <- "Numer of alcoholic drinks per day"
+label(nhanes_smk2$BPXSY1) <- "Systolic blood pressure"
+label(nhanes_smk2$BPXDI1) <- "Diastolic blood pressure"
+
+label(nhanes_smk3$age) <- "Age"
+label(nhanes_smk3$sex) <- "Sex"
+label(nhanes_smk3$race) <- "Race and Ethnicity"
+label(nhanes_smk3$edu) <- "Level of education"
+label(nhanes_smk3$hous_inc) <- "Annual household income"
+label(nhanes_smk3$bp) <- "Blood pressure"
+label(nhanes_smk3$depcat) <- "Depression"
+label(nhanes_smk3$oralhealthprob) <- "Problem with oral health"
+label(nhanes_smk3$currsmoke) <- "Current smoker"
+label(nhanes_smk3$quantsmoke) <- "Quantity smoked per day"
+label(nhanes_smk3$dailyalc) <- "Numer of alcoholic drinks per day"
+label(nhanes_smk3$BPXSY1) <- "Systolic blood pressure"
+label(nhanes_smk3$BPXDI1) <- "Diastolic blood pressure"
+
+#create mean and sd for continuous variables
+my.render.cont <- function(x) {
+    with(stats.apply.rounding(stats.default(x), digits=2), c("",
+        "Mean (SD)"=sprintf("%s ( %s)", MEAN, SD)))
+}
+
+#create pvalue, anova for continous, chi sq for categorical
+pvalue <- function(x, ...) {
+    # Construct vectors of data y, and groups (strata) g
+    y <- unlist(x)
+    g <- factor(rep(1:length(x), times=sapply(x, length)))
+  if (is.numeric(y)) {
+    # For numeric variables, perform a standard 2-sample t-test
+    ano <- aov(y ~ g)
+    p <- summary(ano)[[1]][[5]][1]
+    } else {
+        # For categorical variables, perform a chi-squared test of independence
+        p <- chisq.test(table(y, g))$p.value
+    }
+    # Format the p-value, using an HTML entity for the less-than sign.
+    # The initial empty string places the output on the line below the variable label.
+    c("", sub("<", "", format.pval(p, digits=3, eps=0.001)))
+}
+
+
+#sex, race, age, edu, hous_inc, bp, depcat, oralhealthprob, currsmoke, quantsmoke, dailyalc 
+tb1 <- table1::table1( ~  oralhealthprob+sex+race+age+edu+hous_inc+BPXSY1+BPXDI1+depcat+currsmoke+quantsmoke+dailyalc,
+    data=nhanes_smk2, overall=c(left="Total"), render.continuous=my.render.cont)
+
+nhanes_smk3 <- nhanes_smk2 %>%
+  filter(!is.na(oralhealthprob))
+
+tb1_strat <- table1::table1( ~ sex+race+age+edu+hous_inc+BPXSY1+BPXDI1+depcat+currsmoke+quantsmoke+dailyalc | oralhealthprob,
+    data=nhanes_smk3, overall=c(left="Total"), render.continuous=my.render.cont, extra.col=list(`P-value`=pvalue))
+
+```
+
+``` {r print table 1, include=FALSE}
+
+tb1
+
+tb1_strat
+
+```
