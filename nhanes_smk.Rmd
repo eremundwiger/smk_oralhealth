@@ -13,6 +13,7 @@ library(dplyr)
 library(magrittr)
 library(tidyr)
 library(table1)
+library(ggplot2)
 
 nhanesTables("DEMO", 2017)
 nhanesTables("DIET", 2017)
@@ -137,6 +138,10 @@ nhanes_smk2 <- unite(nhanes_smk1, col="bp",bps,bpd,sep="/",remove=FALSE, na.rm =
 table(nhanes_smk1$BMXBMI, useNA = "always")
 
 str(nhanes_smk)
+
+nhanes_smk3 <- nhanes_smk2 %>%
+  filter(!is.na(oralhealthprob))
+
 ```
 
 ```{r table1 create, include=FALSE, echo=FALSE}
@@ -200,9 +205,6 @@ pvalue <- function(x, ...) {
 tb1 <- table1::table1( ~  oralhealthprob+sex+race+age+edu+hous_inc+BPXSY1+BPXDI1+depcat+currsmoke+quantsmoke+dailyalc,
     data=nhanes_smk2, overall=c(left="Total"), render.continuous=my.render.cont)
 
-nhanes_smk3 <- nhanes_smk2 %>%
-  filter(!is.na(oralhealthprob))
-
 tb1_strat <- table1::table1( ~ sex+race+age+edu+hous_inc+BPXSY1+BPXDI1+depcat+currsmoke+quantsmoke+dailyalc | oralhealthprob,
     data=nhanes_smk3, overall=c(left="Total"), render.continuous=my.render.cont, extra.col=list(`P-value`=pvalue))
 
@@ -213,5 +215,26 @@ tb1_strat <- table1::table1( ~ sex+race+age+edu+hous_inc+BPXSY1+BPXDI1+depcat+cu
 tb1
 
 tb1_strat
+
+```
+
+```{r create figure, include=FALSE, echo=FALSE}
+
+fig1 <- ggplot(nhanes_smk3, aes(x = quantsmoke, y = dailyalc, color = factor(oralhealthprob), shape = factor(oralhealthprob))) +
+  geom_point(size = 2) +
+  scale_color_viridis_d() +
+  labs(color = "Oral Health Problems", shape = "Oral Health Problems") +
+  theme_minimal()+
+  xlab("Cigarettes smoked daily") +
+  ylab("Drinks consumed daily") +
+  scale_color_manual(name = "Oral Health Problems", 
+                     labels = c("No", "Yes"), 
+                     values=c("#2AAA8A", "#0000FF"))
+
+```
+
+```{r figure 1, include=FALSE}
+
+fig1
 
 ```
